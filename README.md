@@ -3,6 +3,8 @@
 [![build](https://github.com/helloHub1212/cyd-netkit/actions/workflows/build.yml/badge.svg)](https://github.com/helloHub1212/cyd-netkit/actions/workflows/build.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+简体中文: [README.zh-CN.md](README.zh-CN.md)
+
 A pocket 2.4 GHz Wi-Fi assessment toolkit for the **ESP32-2432S028R** — the
 cheap-yellow-display (CYD) board with a 2.8" touch screen.
 
@@ -15,7 +17,6 @@ Four tools, one touch UI, no laptop needed in the field:
 | 3 | **Handshake capture** | not needed | Passive EAPOL/PMKID capture, writes hashcat `.hc22000` to SD |
 | 4 | **MITM portal** | required | Clone AP + DNS/HTTP hijack, request log, URL redirect |
 
-Chinese documentation: [README.zh-CN.md](README.zh-CN.md)
 
 ---
 
