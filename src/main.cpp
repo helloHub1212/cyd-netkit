@@ -19,6 +19,7 @@ RTC_NOINIT_ATTR int gTrace;
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <mbedtls/sha256.h>
 #include "cjk_font.h"
 #include "digit_font.h"
 
@@ -1653,9 +1654,81 @@ static void capTick() {
                 (unsigned long)capPmkid, (unsigned long)capLines, (int)capCh);
 }
 
+// ============================================================ boot lock
+// The boot password never leaves the board in clear form: only a random
+// 16-byte salt plus a 32-byte digest live in NVS, where
+//   digest = SHA-256(salt, digest, password)  repeated LOCK_ROUNDS times.
+// Accepted characters: A-Z a-z 0-9 and '-'.
+#define LOCK_SALT_N   16
+#define LOCK_HASH_N   32
+#define LOCK_ROUNDS   2048
+#define LOCK_MIN_LEN  4
+
+static uint8_t  lockSalt[LOCK_SALT_N];
+static uint8_t  lockDig[LOCK_HASH_N];
+static bool     lockHas = false;
+static int      lockMode = 0;      // 0 unlock, 1 first set, 2 verify old, 3 set new
+static int      lockFails = 0;
+static uint32_t lockWaitUntil = 0;
+
+static void lockDigest(const char* pw, const uint8_t* salt, uint8_t out[LOCK_HASH_N]) {
+  mbedtls_sha256_context c;
+  size_t n = strlen(pw);
+  memset(out, 0x5A, LOCK_HASH_N);
+  for (int i = 0; i < LOCK_ROUNDS; i++) {
+    mbedtls_sha256_init(&c);
+    mbedtls_sha256_starts_ret(&c, 0);
+    mbedtls_sha256_update_ret(&c, salt, LOCK_SALT_N);
+    mbedtls_sha256_update_ret(&c, out, LOCK_HASH_N);
+    mbedtls_sha256_update_ret(&c, (const uint8_t*)pw, n);
+    mbedtls_sha256_finish_ret(&c, out);
+    mbedtls_sha256_free(&c);
+  }
+}
+
+static void lockLoad() {
+  lockHas = (prefs.getBytesLength("lkh") == LOCK_HASH_N) &&
+            (prefs.getBytesLength("lks") == LOCK_SALT_N);
+  if (lockHas) {
+    prefs.getBytes("lks", lockSalt, LOCK_SALT_N);
+    prefs.getBytes("lkh", lockDig,  LOCK_HASH_N);
+  }
+  Serial.printf("[lock] set=%d\n", (int)lockHas);
+}
+
+static void lockStore(const char* pw) {
+  for (int i = 0; i < LOCK_SALT_N; i++) lockSalt[i] = (uint8_t)(esp_random() & 0xFF);
+  lockDigest(pw, lockSalt, lockDig);
+  prefs.putBytes("lks", lockSalt, LOCK_SALT_N);
+  prefs.putBytes("lkh", lockDig,  LOCK_HASH_N);
+  lockHas = true;
+  Serial.println("[lock] password stored");
+}
+
+static bool lockCheck(const char* pw) {
+  if (!lockHas) return false;
+  uint8_t d[LOCK_HASH_N];
+  lockDigest(pw, lockSalt, d);
+  uint8_t x = 0;
+  for (int i = 0; i < LOCK_HASH_N; i++) x |= (uint8_t)(d[i] ^ lockDig[i]);
+  return x == 0;
+}
+
+static void lockClear() {
+  prefs.remove("lkh");
+  prefs.remove("lks");
+  lockHas = false; lockFails = 0; lockWaitUntil = 0; lockMode = 1;
+  Serial.println("[lock] cleared");
+}
+
+static bool lockCharOk(char c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+         (c >= 'A' && c <= 'Z') || c == '-';
+}
+
 // ==================================================================== UI
 enum Screen {
-  SC_CAL, SC_WELCOME, SC_HOME, SC_ATTACK, SC_APLIST, SC_RUN1,
+  SC_CAL, SC_WELCOME, SC_LOCK, SC_HOME, SC_ATTACK, SC_APLIST, SC_RUN1,
   SC_PASS, SC_RUN2, SC_RUN3, SC_SITES
 };
 
@@ -1886,8 +1959,12 @@ static void drawHome() {
   snprintf(buf, sizeof(buf), "%d AP", apCount);
   drawText(138, 236, buf, C_DIM);
 
+  card(12, 272, 216, 24, 12, C_CARD, 150, RGB565(32, 42, 62));
+  drawText(24, 276, "修改开机密码", C_ACCENT);
+  drawText(186, 276, ">", C_DIM);
+
   const char* foot = "ESP32-CYD · 240x320";
-  drawText((W - textWidthOf(foot)) / 2, 296, foot, C_DIM);
+  drawText((W - textWidthOf(foot)) / 2, 302, foot, C_DIM);
 }
 
 // --------------------------------------------------------------- ATTACK
@@ -2021,6 +2098,61 @@ static void drawPass() {
 
   card(12, 272, 216, 32, 16, C_ACCENT, 200, 0);
   const char* go = "连接";
+  drawText((W - textWidthOf(go)) / 2, 280, go, C_WHITE);
+}
+
+// ------------------------------------------------------------------ LOCK
+static void drawLock() {
+  drawBg();
+  scrimTop(100, 195);
+  if (lockMode != 0) backChip(28);
+
+  const char* title = "输入开机密码";
+  const char* hint  = lockFails ? "密码错误" : "解锁后进入系统";
+  const char* go    = "进入";
+  if (lockMode == 1) { title = "设置开机密码"; hint = "首次开机 · 字母/数字/连字符"; go = "保存"; }
+  else if (lockMode == 2) { title = "输入当前密码"; hint = "验证后可设置新密码"; go = "下一步"; }
+  else if (lockMode == 3) { title = "设置新密码"; hint = "字母/数字/连字符 · 4 位以上"; go = "保存"; }
+
+  drawTextBold(52, 32, title, C_TEXT);
+  drawTextLimit(52, 54, hint, lockFails ? C_DANGER : C_DIM, 176);
+
+  card(12, 78, 216, 34, 12, C_CARD, 170, RGB565(44, 58, 84));
+  const int fieldW = 176;
+  if (passBuf[0]) {
+    const char* shown = passBuf;
+    while (shown[0] && textWidthOf(shown) > fieldW) shown++;
+    drawText(24, 86, shown, C_TEXT);
+    if (((millis() / 500) & 1) && textWidthOf(shown) < fieldW)
+      tft.fillRect(24 + textWidthOf(shown) + 2, 88, 2, 14, C_ACCENT);
+  } else if (millis() < lockWaitUntil) {
+    char wb[32];
+    snprintf(wb, sizeof(wb), "错误过多 %d 秒", (int)((lockWaitUntil - millis()) / 1000) + 1);
+    drawText(24, 86, wb, C_DANGER);
+  } else {
+    drawText(24, 86, (lockMode == 0) ? "输入开机密码" : "设置新密码", C_DIM);
+    if ((millis() / 500) & 1) tft.fillRect(24, 88, 2, 14, C_ACCENT);
+  }
+
+  for (int r = 0; r < 5; r++) {
+    const char* row = passShift ? kbShiftRows[r] : kbRows[r];
+    for (int c = 0; c < 10 && row[c]; c++) {
+      int x = KB_X0 + c * KB_PITCH_W, y = KB_Y0 + r * KB_PITCH_H;
+      bool ok = lockCharOk(row[c]);
+      card(x, y, KB_W, KB_H, 7, C_CARD, 165, RGB565(28, 36, 54));
+      char ks[2] = { row[c], 0 };
+      drawText(x + 7, y + 4, ks, ok ? C_TEXT : C_DIM);
+    }
+  }
+
+  card(8, 243, 64, 24, 8, C_CARD, 165, RGB565(28, 36, 54));
+  drawText(16, 247, "大写", passShift ? C_ACCENT : C_MUTED);
+  card(76, 243, 100, 24, 8, C_CARD, 165, RGB565(28, 36, 54));
+  drawText(110, 247, "清空", C_MUTED);
+  card(180, 243, 52, 24, 8, C_CARD, 165, RGB565(28, 36, 54));
+  drawText(194, 247, "<<", C_MUTED);
+
+  card(12, 272, 216, 32, 16, C_ACCENT, 200, 0);
   drawText((W - textWidthOf(go)) / 2, 280, go, C_WHITE);
 }
 
@@ -2205,12 +2337,19 @@ static bool ptIn(int x, int y, int rx, int ry, int rw, int rh) {
 static void handleTap(int x, int y) {
   switch (screen) {
     case SC_WELCOME:
-      screen = SC_HOME; drawHome(); break;
+      passBuf[0] = 0; passShift = false; lockFails = 0;
+      lockMode = lockHas ? 0 : 1;
+      screen = SC_LOCK; drawLock(); break;
 
     case SC_HOME:
       if (ptIn(x, y, 12, 86, 216, 106)) { screen = SC_ATTACK; drawAttack(); }
       else if (ptIn(x, y, 12, 202, 104, 62)) { wifiScanAps(); drawHome(); toast("扫描完成"); }
       else if (ptIn(x, y, 124, 202, 104, 62)) { drawHome(); toast("就绪"); }
+      else if (ptIn(x, y, 12, 270, 216, 24)) {
+        passBuf[0] = 0; passShift = false; lockFails = 0;
+        lockMode = lockHas ? 2 : 1;
+        screen = SC_LOCK; drawLock();
+      }
       break;
 
     case SC_ATTACK:
@@ -2309,6 +2448,50 @@ static void handleTap(int x, int y) {
       break;
     }
 
+    case SC_LOCK: {
+      if (millis() < lockWaitUntil) break;
+      int n = (int)strlen(passBuf);
+      if (lockMode != 0 && ptIn(x, y, 8, 28, 34, 26)) { screen = SC_HOME; drawHome(); break; }
+      if (ptIn(x, y, 8, 243, 64, 24)) { passShift = !passShift; drawLock(); break; }
+      if (ptIn(x, y, 76, 243, 100, 24)) { passBuf[0] = 0; drawLock(); break; }
+      if (ptIn(x, y, 180, 243, 52, 24)) { if (n > 0) passBuf[n - 1] = 0; drawLock(); break; }
+      if (ptIn(x, y, 12, 272, 216, 32)) {          // confirm
+        if (lockMode == 0) {
+          if (lockCheck(passBuf)) {
+            lockFails = 0; passBuf[0] = 0;
+            screen = SC_HOME; drawHome(); toast("已解锁");
+          } else {
+            if (++lockFails >= 5) { lockWaitUntil = millis() + 15000; lockFails = 0; }
+            passBuf[0] = 0; drawLock(); toast("密码错误");
+          }
+        } else if (lockMode == 2) {
+          if (lockCheck(passBuf)) { passBuf[0] = 0; lockMode = 3; drawLock(); }
+          else {
+            if (++lockFails >= 5) { lockWaitUntil = millis() + 15000; lockFails = 0; }
+            passBuf[0] = 0; drawLock(); toast("密码错误");
+          }
+        } else {                                    // first set / set new
+          if (n < LOCK_MIN_LEN) { toast("至少 4 位"); break; }
+          lockStore(passBuf);
+          lockFails = 0; passBuf[0] = 0;
+          screen = SC_HOME; drawHome(); toast(lockMode == 3 ? "密码已更新" : "密码已设置");
+        }
+        break;
+      }
+      for (int r = 0; r < 5; r++) {
+        const char* row = passShift ? kbShiftRows[r] : kbRows[r];
+        for (int c = 0; c < 10 && row[c]; c++) {
+          if (ptIn(x, y, KB_X0 + c * KB_PITCH_W, KB_Y0 + r * KB_PITCH_H, KB_W, KB_H)) {
+            if (lockCharOk(row[c])) { if (n < 60) { passBuf[n++] = row[c]; passBuf[n] = 0; } }
+            else toast("只支持字母/数字/-");
+            drawLock();
+            break;
+          }
+        }
+      }
+      break;
+    }
+
     case SC_SITES: {
       if (ptIn(x, y, 8, 28, 34, 26)) { screen = SC_ATTACK; drawAttack(); break; }
       if (ptIn(x, y, 12, 272, 216, 30)) {
@@ -2375,6 +2558,7 @@ static void redrawCurrent() {
     case SC_APLIST:  drawApList(); break;
     case SC_RUN1:    drawRun(); break;
     case SC_PASS:    drawPass(); break;
+    case SC_LOCK:    drawLock(); break;
     case SC_RUN2:    drawRun(); break;
     case SC_RUN3:    drawRun(); break;
     case SC_SITES:   drawSites(); break;
@@ -2993,6 +3177,15 @@ static void runCommand(char* line) {
     else probeDeauth(idx);
     return;
   }
+  if (line[0] == 'Z') {                        // boot lock: Z / Z reset / Z set <pw> / Z check <pw>
+    if (!strncmp(line, "Z reset", 7)) { lockClear(); }
+    else if (!strncmp(line, "Z set ", 6)) { lockStore(line + 6); }
+    else if (!strncmp(line, "Z check ", 8)) {
+      Serial.printf("[lock] check '%s' = %d\n", line + 8, (int)lockCheck(line + 8));
+    }
+    Serial.printf("[lock] set=%d mode=%d fails=%d\n", (int)lockHas, lockMode, lockFails);
+    return;
+  }
   if (line[0] == 'c') { redrawCurrent(); return; }
   if (line[0] == 'm') { testTx(); return; }
   Serial.println("[cmd] i s d<idx> y<idx> <pass> h<idx> H x r c");
@@ -3140,6 +3333,8 @@ void setup() {
   TRACE(4);
   Serial.printf("[cyd] sd=%d\n", (int)sdOk);
 
+  lockLoad();
+
   calValid = prefs.getBool("cal", false);
   if (calValid) {
     kA1 = prefs.getFloat("a1", 0); kA2 = prefs.getFloat("a2", 0); kA3 = prefs.getFloat("a3", 0);
@@ -3213,6 +3408,7 @@ void loop() {
   // periodic refresh of runtime screens
   if (millis() - lastUiTick > 1000) {
     lastUiTick = millis();
+    if (screen == SC_LOCK) drawLock();
     if (screen == SC_RUN1 && deauthActive) {
       glassPanel(12, 150, 104, 58, 12, C_CARD, 140);
       char buf[24]; snprintf(buf, sizeof(buf), "%lu", (unsigned long)deauthSent);

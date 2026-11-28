@@ -77,13 +77,30 @@ enter.
 
 ## 3. Using it
 
-### 3.1 Scan for a target
+### 3.1 Boot password
+
+Out of the box the board has no password: tapping `进入系统` on the welcome
+screen goes straight to the menu. Tap it once and the firmware asks you to
+**set** one (at least 4 characters, `A-Z a-z 0-9 -`). From then on that screen
+requires the password, and the menu only appears after a correct entry.
+
+- Nothing is stored in clear text. NVS keeps a random 16-byte salt and a 32-byte
+  digest computed as `digest = SHA-256(salt ‖ digest ‖ password)` repeated 2048
+  times, so a flash dump does not reveal the password.
+- Change it later: on the menu tap `修改开机密码`, enter the current password,
+  then the new one.
+- Five wrong entries block the keypad for 15 seconds.
+- Lost it? Over serial: `Z reset` wipes the stored digest and the board asks
+  for a fresh password on the next unlock. `Z` prints the state,
+  `Z set <pw>` stores one and `Z check <pw>` verifies without touching the UI.
+
+### 3.2 Scan for a target
 
 `Attacks -> pick a mode -> the board scans` and lists SSIDs with channel and
 signal strength. The list is scanned once per visit; leave and re-enter to
 refresh.
 
-### 3.2 Deauth kick (no password)
+### 3.3 Deauth kick (no password)
 
 1. `Attacks -> Deauth kick`
 2. Tap the target AP. Transmission starts immediately.
@@ -93,7 +110,7 @@ refresh.
 Use it against your own gear: the effect lasts only while frames are being
 sent.
 
-### 3.3 Gateway poisoning (needs the password)
+### 3.4 Gateway poisoning (needs the password)
 
 1. `Attacks -> Gateway poisoning`
 2. Tap the AP, type the Wi-Fi password on the on-screen keyboard (`Shift` for
@@ -106,7 +123,7 @@ Clients keep their Wi-Fi association but lose the default gateway, so LAN
 traffic to the router still works while the internet path dies. The state is
 reversible: stop the attack and ARP caches expire in about 90 seconds.
 
-### 3.4 Handshake capture
+### 3.5 Handshake capture
 
 1. Insert a FAT32 card.
 2. `Attacks -> Capture`, tap the AP. The board locks to its channel and listens.
@@ -121,7 +138,7 @@ python tools/pull_capture.py COM6 capture.hc22000   # port is auto-detected if o
 
 or take the card out and copy `/cyd/capture.hc22000`.
 
-### 3.5 MITM portal
+### 3.6 MITM portal
 
 1. Put your redirect targets in `/cyd/sites.jsonl`, one JSON object per line:
 
@@ -137,7 +154,7 @@ or take the card out and copy `/cyd/capture.hc22000`.
 5. Windows/Android/iOS captive-portal probes are answered with the redirect, so
    the browser opens the page by itself.
 
-### 3.6 Cracking the capture on a PC
+### 3.7 Cracking the capture on a PC
 
 ```bash
 hashcat -m 22000 -a 0 capture.hc22000 wordlist.txt
@@ -178,6 +195,7 @@ n <idx> <pw> MITM portal
 z <url>      set redirect target
 T            toggle redirect
 x            stop everything
+Z            boot lock: state (Z reset / Z set <pw> / Z check <pw>)
 ```
 
 ## 6. Troubleshooting

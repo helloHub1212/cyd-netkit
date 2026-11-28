@@ -16,6 +16,7 @@ by a space).
 | `T` | toggle redirection on/off during MITM |
 | `q` | print MITM counters (DNS hits, HTTP hits, clients) |
 | `x` | stop everything |
+| `Z` | boot-lock state (`Z reset` clears it, `Z set <pw>` stores one, `Z check <pw>` verifies) |
 
 The UI drives the same functions; the console exists for debugging without the
 touch screen.
