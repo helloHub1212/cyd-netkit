@@ -1,6 +1,6 @@
 # CYD NetKit
 
-[![build](https://github.com/USER/cyd-netkit/actions/workflows/build.yml/badge.svg)](https://github.com/USER/cyd-netkit/actions/workflows/build.yml)
+[![build](https://github.com/helloHub1212/cyd-netkit/actions/workflows/build.yml/badge.svg)](https://github.com/helloHub1212/cyd-netkit/actions/workflows/build.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 给 **ESP32-2432S028R**（俗称 CYD，“便宜的黄板子”，2.8 寸触摸屏）写的随身 Wi-Fi 评估工具，
