@@ -3,6 +3,8 @@
 [![build](https://github.com/helloHub1212/cyd-netkit/actions/workflows/build.yml/badge.svg)](https://github.com/helloHub1212/cyd-netkit/actions/workflows/build.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+English: [README.md](README.md)
+
 给 **ESP32-2432S028R**（俗称 CYD，“便宜的黄板子”，2.8 寸触摸屏）写的随身 Wi-Fi 评估工具，
 一块板子 + 一块 SD 卡就是全部，现场不需要电脑。
 
@@ -15,7 +17,6 @@
 | 3 | **抓包破解** | 不需要 | 被动抓 EAPOL 四次握手 / PMKID，写 hashcat `.hc22000` 到 SD 卡 |
 | 4 | **中间人门户** | 需要 | 克隆热点 + DNS/HTTP 劫持 + 请求记录 + 网址重定向 |
 
-English documentation: [README.md](README.md)
 
 ---
 
