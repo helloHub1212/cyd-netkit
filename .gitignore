@@ -1,0 +1,35 @@
+# PlatformIO / build
+.pio/
+.pioenvs/
+.piolibdeps/
+.vscode/
+*.bin
+*.elf
+*.map
+
+# local toolchain and cached packages (hundreds of MB)
+piocore*/
+dl/
+tmp/
+tools/hashcat/
+
+# captured material and device logs
+logs/
+*.hc22000
+*.pcap
+*.pcapng
+*.cap
+
+# local wordlists
+*.txt
+!docs/*.txt
+
+# secrets / machine-specific settings
+secrets.h
+wifi_secrets.h
+*.local
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
