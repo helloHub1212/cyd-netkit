@@ -1689,7 +1689,7 @@ static bool mitStart(const ApInfo& ap, const char* pass) {
     esp_wifi_set_promiscuous_rx_cb(mitSniff);
     esp_wifi_set_promiscuous(true);
   }
-  mitKickOn = false;   // OFF by default: never deauth someone's live network unless asked (U turns it on)
+  mitKickOn = true;    // kick clients off the real AP so they land on our twin (U toggles)
   mitSniffing = true;                    // first 2s: seed the client list
   mitBurstAt = millis();
   mitBurstEnd = millis() + 2000;
