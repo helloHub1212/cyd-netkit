@@ -119,6 +119,25 @@ def static_audit(main_path, doc_path):
     else:
         gaps.append("cjk_font.h not found next to main.cpp")
 
+    md_files = 0
+    root = os.path.dirname(os.path.dirname(os.path.abspath(main_path)))
+    for dirpath, _dirs, files in os.walk(root):
+        if os.sep + ".git" in dirpath:
+            continue
+        for fn in files:
+            if not fn.endswith(".md"):
+                continue
+            md_files += 1
+            text = read(os.path.join(dirpath, fn))
+            rel = os.path.relpath(os.path.join(dirpath, fn), root)
+            fences = len(re.findall(r"^```", text, re.M))
+            if fences % 2:
+                gaps.append("%s has an unbalanced code fence (%d)" % (rel, fences))
+            for n, ln in enumerate(text.splitlines(), 1):
+                if ln.strip() == "NaN" or re.match(r"^NaN\w*$", ln.strip()):
+                    gaps.append("%s:%d corrupted code fence ('%s')" % (rel, n, ln.strip()))
+    report.append("markdown files checked: %d" % md_files)
+
     return report, gaps
 
 

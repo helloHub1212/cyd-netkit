@@ -34,19 +34,19 @@ English: [README.md](README.md)
 
 固件使用的引脚（板子固定走线，不可改）：
 
-NaN
+```
 TFT   MISO 12  MOSI 13  SCLK 14  CS 15  DC 2  RST -1  BL 21
 触摸  IRQ  36  MOSI 32  MISO 39  CLK 25  CS 33
 SD    MISO 19  MOSI 23  SCK  18  CS  5
-NaN
+```
 
 ## 二、编译与烧录
 
 ### 2.1 装工具链
 
-NaNbash
+```bash
 pip install platformio
-NaN
+```
 
 必须用 **Arduino core 2.0.17 / ESP-IDF 4.4**（即 `platform = espressif32@6.9.0`）。
 更新的 core 改了原始帧发送路径，管理帧注入会失效。
@@ -56,18 +56,18 @@ NaN
 乐鑫预编译的 `libnet80211.a` 会在帧进射频前把 deauth / disassoc 过滤掉。
 补丁改 `ieee80211_output.o` 里两条指令，脚本会自动留 `.orig` 备份，可重复执行。
 
-NaNbash
+```bash
 python tools/patch_net80211.py            # 打补丁
 python tools/patch_net80211.py --restore  # 还原
 pio run -e cyd -t clean                   # 强制重新链接
-NaN
+```
 
 ### 2.3 烧录
 
-NaNbash
+```bash
 pio run -e cyd -t upload                  # 多个串口时加 --upload-port COMx
 pio device monitor -b 115200              # 可选：串口控制台
-NaN
+```
 
 首次上电会先跑自检页，然后进欢迎页，点屏幕任意位置进入。
 
@@ -118,9 +118,9 @@ NaN
 4. 运行页显示 EAPOL 帧数、完整握手数、PMKID 数
 5. 取文件：
 
-NaNbash
+```bash
 python tools/pull_capture.py COM6 capture.hc22000   # 省略串口会自动探测
-NaN
+```
 
 也可以直接拔卡，拷贝 `/cyd/capture.hc22000`。
 
@@ -128,9 +128,9 @@ NaN
 
 1. 在卡里建 `/cyd/sites.jsonl`，一行一个 JSON：
 
-NaNjson
+```json
 {"name":"示例站点","url":"http://example.com/"}
-NaN
+```
 
 2. 点 `中间人接管`，选一条预设，选 AP，输密码
 3. 板子克隆同名热点，自己当网关和 DNS 服务器（客户端会拿到 192.168.4.x）
@@ -140,11 +140,11 @@ NaN
 
 ### 3.7 在电脑上破解抓到的包
 
-NaNbash
+```bash
 hashcat -m 22000 -a 0 capture.hc22000 wordlist.txt
 hashcat -m 22000 -a 0 capture.hc22000 rockyou.txt -r rules/best64.rule
 hashcat -m 22000 capture.hc22000 --show
-NaN
+```
 
 没装 hashcat 也可以先用 `python tools/crack_hc22000.py capture.hc22000 wordlist.txt`
 校验文件格式并用纯 Python 跑小字典。
@@ -154,10 +154,10 @@ NaN
 
 ## 四、SD 卡上的文件
 
-NaN
+```
 /cyd/sites.jsonl        中间人重定向预设（名称 + 网址）
 /cyd/capture.hc22000    hashcat 22000 格式，按会话追加
-NaN
+```
 
 `sites.jsonl` 逐行解析，未知字段忽略，最多显示 12 条。
 
@@ -206,13 +206,13 @@ Z            开机密码（Z reset / Z set <密码> / Z check <密码>）
 
 ## 八、目录结构
 
-NaN
+```
 src/main.cpp                          固件主体（界面 + 四个功能）
 src/Setup_ESP32_2432S028R_ST7789.h    TFT_eSPI 配置
 src/cjk_font.h, src/digit_font.h      生成的 1-bit 字模（OFL 字体）
 tools/                                电脑端工具（打补丁、拉抓包、破解）
 docs/                                 串口命令、字体说明、预设示例
-NaN
+```
 
 ## 九、参与开发
 

@@ -31,12 +31,12 @@ Thanks for taking a look. This is a small firmware project; keep patches focused
 
 Imperative mood, one line under 72 characters, body explains *why*:
 
-NaN
+```
 deauth: patch out the driver sanity check
 
 The prebuilt libnet80211.a drops deauth frames before they reach the radio,
 so the firmware could only report rc=0 without transmitting anything.
-NaN
+```
 
 ## Reporting bugs
 
