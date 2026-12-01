@@ -22,7 +22,7 @@ Layers: `static` (source-only), `live` (serial reads, resets the board once),
 
 | Screen | Purpose | Draw | Tap-in | `redrawCurrent` | Verified by |
 |---|---|---|---|---|---|
-| `SC_CAL` | first-boot touch calibration | `drawCal` | – (calibration wizard) | `drawCal` | static audit, manual boot |
+| `SC_CAL` | touch calibration: forced on first boot, re-enterable from `SC_HOME` → 触摸校准 and from serial `B`; each corner is the average of every sample in the press (first 40 ms ignored, ≥3 samples required), and the back chip cancels when a calibration already exists | `drawCal` | 4 corner taps | `drawCal` | static audit, manual boot |
 | `SC_WELCOME` | boot splash, entry gate | `drawWelcome` | `SC_LOCK` / `SC_HOME` | yes | static audit |
 | `SC_LOCK` | boot password (set / unlock / change) | `drawLock` | keyboard + confirm | yes | static audit, `Z` serial test |
 | `SC_HOME` | hero + scan / attack / settings | `drawHome` | 4 cards + password row | yes | static audit |

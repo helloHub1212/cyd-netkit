@@ -19,6 +19,7 @@ device can be driven without the touch screen.
 | `T` | toggle redirection on/off during MITM |
 | `q` | print MITM counters (DNS hits, HTTP hits, clients) and the request log |
 | `x` | stop every attack (deauth, ARP, capture, MITM) |
+| `B` | clear the stored touch calibration and jump to the four-corner calibration screen |
 | `Z` | boot-lock state (`Z reset` clears it, `Z set <pw>` stores one, `Z check <pw>` verifies) |
 
 ## Capture helpers

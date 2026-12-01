@@ -84,18 +84,26 @@ static void tpInit() {
 }
 
 struct TouchSample { bool down; int16_t rx, ry; };
+
+// median of five: one dropped or duplicated SPI frame must not move the cursor
+static void sort5(int16_t* v) {
+  for (int i = 1; i < 5; i++) {
+    int16_t k = v[i];
+    int j = i - 1;
+    while (j >= 0 && v[j] > k) { v[j + 1] = v[j]; j--; }
+    v[j + 1] = k;
+  }
+}
+
 static TouchSample tpRead() {
   TouchSample s{false, 0, 0};
   if (digitalRead(TP_IRQ) == HIGH) return s;
-  uint32_t sx = 0, sy = 0; int n = 0;
-  for (int i = 0; i < 4; i++) {
-    sx += tpXfer(0xD0);
-    sy += tpXfer(0x90);
-    n++;
-  }
+  int16_t vx[5], vy[5];
+  for (int i = 0; i < 5; i++) { vx[i] = (int16_t)tpXfer(0xD0); vy[i] = (int16_t)tpXfer(0x90); }
+  sort5(vx); sort5(vy);
   s.down = true;
-  s.rx = (int16_t)(sx / n);
-  s.ry = (int16_t)(sy / n);
+  s.rx = vx[2];
+  s.ry = vy[2];
   if (s.rx < 60 || s.ry < 60 || s.rx > 4040 || s.ry > 4040) s.down = false;
   return s;
 }
@@ -2249,6 +2257,8 @@ static uint16_t authColor(const ApInfo& a) {
 static int  calStep = 0;
 static int16_t calRx[4], calRy[4];
 static bool calFail = false;
+static int32_t calSumX = 0, calSumY = 0, calSamples = 0;
+static uint32_t calDownAt = 0;
 
 static void calTargets(int& x0, int& y0, int& x1, int& y1) { x0 = 12; y0 = 12; x1 = 227; y1 = 307; }
 
@@ -2256,9 +2266,13 @@ static void drawCal() {
   tft.fillScreen(C_BLACK);
   int x0, y0, x1, y1;
   calTargets(x0, y0, x1, y1);
+  if (calValid) backChip(28);
   drawTextBold(20, 120, "触摸校准", C_TEXT);
   drawText(20, 148, "依次点击四角的圆点", C_MUTED);
-  if (calFail) drawText(20, 172, "失败，请重试", C_DANGER);
+  char stepTxt[24];
+  snprintf(stepTxt, sizeof(stepTxt), "第 %d / 4 点", calStep + 1);
+  drawText(20, 172, stepTxt, C_MUTED);
+  if (calFail) drawText(20, 196, "失败，请重试", C_DANGER);
   int cx[4] = {x0, x1, x0, x1}, cy[4] = {y0, y0, y1, y1};
   for (int i = 0; i < 4; i++) {
     tft.drawCircle(cx[i], cy[i], 9, C_ACCENT);
@@ -2353,9 +2367,10 @@ static void drawHome() {
   snprintf(buf, sizeof(buf), "%d AP", apCount);
   drawText(138, 236, buf, C_DIM);
 
-  card(12, 272, 216, 24, 12, C_CARD, 150, RGB565(32, 42, 62));
-  drawText(24, 276, "修改开机密码", C_ACCENT);
-  drawText(186, 276, ">", C_DIM);
+  card(12, 272, 104, 24, 12, C_CARD, 150, RGB565(32, 42, 62));
+  drawText(22, 276, "开机密码", C_ACCENT);
+  card(124, 272, 104, 24, 12, C_CARD, 150, RGB565(32, 42, 62));
+  drawText(134, 276, "触摸校准", C_ACCENT);
 
   const char* foot = "ESP32-CYD · 240x320";
   drawText((W - textWidthOf(foot)) / 2, 302, foot, C_DIM);
@@ -2739,10 +2754,14 @@ static void handleTap(int x, int y) {
       if (ptIn(x, y, 12, 86, 216, 106)) { screen = SC_ATTACK; drawAttack(); }
       else if (ptIn(x, y, 12, 202, 104, 62)) { wifiScanAps(); drawHome(); toast("扫描完成"); }
       else if (ptIn(x, y, 124, 202, 104, 62)) { drawHome(); toast("就绪"); }
-      else if (ptIn(x, y, 12, 270, 216, 24)) {
+      else if (ptIn(x, y, 12, 270, 104, 24)) {
         passBuf[0] = 0; passShift = false; lockFails = 0;
         lockMode = lockHas ? 2 : 1;
         screen = SC_LOCK; drawLock();
+      }
+      else if (ptIn(x, y, 124, 270, 104, 24)) {
+        calStep = 0; calFail = false; calSamples = 0;
+        screen = SC_CAL; drawCal();
       }
       break;
 
@@ -3612,6 +3631,15 @@ static void runCommand(char* line) {
     else probeDeauth(idx);
     return;
   }
+  if (line[0] == 'B') {
+    prefs.putBool("cal", false);
+    calValid = false;
+    calStep = 0; calFail = false; calSamples = 0;
+    screen = SC_CAL; drawCal();
+    Serial.println("[cal] restart -> tap the 4 dots");
+    return;
+  }
+
   if (line[0] == 'Z') {                        // boot lock: Z / Z reset / Z set <pw> / Z check <pw>
     if (!strncmp(line, "Z reset", 7)) { lockClear(); }
     else if (!strncmp(line, "Z set ", 6)) { lockStore(line + 6); }
@@ -3797,23 +3825,40 @@ void loop() {
   static uint32_t downAt = 0;
   static int downX = 0, downY = 0;
 
-  if (s.down && !wasDown) {
-    wasDown = true; downAt = millis();
-    if (screen == SC_CAL) {
-      int x0, y0, x1, y1; calTargets(x0, y0, x1, y1);
-      int cx[4] = {x0, x1, x0, x1}, cy[4] = {y0, y0, y1, y1};
-      (void)cx; (void)cy;
-      calRx[calStep] = s.rx; calRy[calStep] = s.ry;
-      calStep++;
-      if (calStep >= 4) finishCal(); else drawCal();
-    } else {
-      int x, y;
-      if (mapTouch(s.rx, s.ry, x, y)) { downX = x; downY = y; }
-      else { downX = -1; }
+  if (screen == SC_CAL) {
+    // average every sample of the press: one noisy frame must not move a corner
+    if (s.down) {
+      if (!wasDown) { calDownAt = millis(); calSumX = 0; calSumY = 0; calSamples = 0; }
+      if (millis() - calDownAt > 40) { calSumX += s.rx; calSumY += s.ry; calSamples++; }
+      downAt = millis();
+    } else if (wasDown) {
+      int cx = calSamples ? (int)(calSumX / calSamples) : 0;
+      int cy = calSamples ? (int)(calSumY / calSamples) : 0;
+      int sx, sy;
+      bool cancel = calValid && mapTouch(cx, cy, sx, sy) && sx < 52 && sy < 60;
+      if (cancel) {
+        screen = SC_HOME; drawHome();
+      } else if (calSamples >= 3) {
+        calRx[calStep] = (int16_t)cx; calRy[calStep] = (int16_t)cy;
+        calStep++;
+        if (calStep >= 4) finishCal(); else drawCal();
+      } else {
+        drawCal();                     // tap too short to trust, ask for the same corner again
+      }
+      calSamples = 0;
     }
+    wasDown = s.down;
+  } else if (s.down && !wasDown) {
+    wasDown = true; downAt = millis();
+    int x, y;
+    if (mapTouch(s.rx, s.ry, x, y)) { downX = x; downY = y; }
+    else { downX = -1; }
   } else if (!s.down && wasDown) {
     wasDown = false;
-    if (screen != SC_CAL && downX >= 0 && millis() - downAt < 900) {
+    static uint32_t lastTapAt = 0;
+    bool fresh = (millis() - lastTapAt) > 120;
+    if (screen != SC_CAL && fresh && downX >= 0 && millis() - downAt < 900) {
+      lastTapAt = millis();
       int x, y;
       if (mapTouch(s.rx, s.ry, x, y)) {
         if (abs(x - downX) < 30 && abs(y - downY) < 30) handleTap(downX, downY);

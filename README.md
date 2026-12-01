@@ -169,6 +169,20 @@ Only WPA2-PSK handshakes are crackable offline. Pure WPA3-SAE keys are not
 derived from a passphrase, so a captured SAE exchange is useless for offline
 dictionary attacks.
 
+### 3.8 Touch calibration
+
+The first boot runs a four-corner calibration and stores the result in NVS.
+If taps land off-target later, re-run it any of three ways:
+
+- tap **触摸校准** on the home screen (also listed as *touch calibration*),
+- send `B` over the serial console,
+- or hold the **BOOT** button while powering on (clears the stored calibration).
+
+Each corner is the average of every sample collected during the press (the
+first 40 ms are ignored, at least three samples are required) and every read is
+a median of five SPI frames, so one noisy sample cannot skew a corner. A tap
+shorter than that is rejected and the same corner is asked again.
+
 ## 4. Files on the SD card
 
 ```
