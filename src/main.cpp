@@ -2374,7 +2374,7 @@ static void drawAttack() {
   tft.drawCircle(33, 94, 9, C_DANGER);
   tft.drawLine(28, 99, 38, 89, C_DANGER);
   drawTextBold(52, 74, "免密码踢线", C_TEXT);
-  drawText(52, 96, "广播帧 · 瞬间断网", C_MUTED);
+  drawText(52, 96, "2.4G断网", C_MUTED);
   drawText(206, 88, ">", C_ACCENT);
 
   // 2) ARP poison, needs password
@@ -2654,7 +2654,7 @@ static void drawRun() {
     drawText((W - textWidthOf(st2)) / 2, 295, st2, C_WHITE);
     return;
   }
-  // SC_RUN2 - handshake capture
+  // SC_RUN2 - handshake capture (drawn by the fall-through below)  audit:draw SC_RUN2
   drawBg();
   scrimTop(100, 195);
   backChip(28);

@@ -166,6 +166,10 @@ NaN
 115200 波特率。触摸不准或者想写脚本自动测试时用它。
 完整命令表见 [docs/serial-console.md](docs/serial-console.md)。
 
+每个屏幕、每条串口命令、每个字体字形都由 `python tools/audit.py` 检查
+（加 `--port COM4` 会在真机上跑只读的在线层）。逐项功能说明、验证方式以及
+每项功能做不到什么，见 [docs/feature-matrix.md](docs/feature-matrix.md)。
+
 ```
 i            信息（heap、当前页面、Wi-Fi 状态）
 s            扫描 AP

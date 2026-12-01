@@ -26,6 +26,9 @@ jobs:
       - name: Install PlatformIO
         run: pip install --upgrade platformio
 
+      - name: Feature coverage audit (static)
+        run: python tools/audit.py
+
       - name: Build firmware
         run: pio run -e cyd
 

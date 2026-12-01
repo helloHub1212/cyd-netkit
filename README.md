@@ -184,6 +184,11 @@ are shown.
 115200 baud. Handy when the touch screen is not calibrated or you want to script
 a test. Full command table: [docs/serial-console.md](docs/serial-console.md).
 
+Every screen, serial command and font glyph is checked by `python tools/audit.py`
+(add `--port COM4` for the live layer on hardware). The claim-by-claim matrix,
+including what each feature does *not* do, is in
+[docs/feature-matrix.md](docs/feature-matrix.md).
+
 ```
 i            info (heap, screen, wifi state)
 s            scan APs
