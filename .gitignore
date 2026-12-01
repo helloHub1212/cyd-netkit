@@ -29,6 +29,10 @@ secrets.h
 wifi_secrets.h
 *.local
 
+# python cache
+__pycache__/
+*.pyc
+
 # OS noise
 .DS_Store
 Thumbs.db
