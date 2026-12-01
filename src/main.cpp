@@ -310,6 +310,12 @@ static void apAdd(const uint8_t* f, int len, int8_t rssi) {
     p += 2 + ln;
   }
   if (a.ch == 0) a.ch = 1;
+  // A beacon without an SSID element is a hidden network or a malformed frame.
+  // Listing those only produces nameless rows the user cannot pick, so drop them.
+  bool printable = a.ssid[0] != 0;
+  for (int i = 0; printable && a.ssid[i]; i++)
+    if ((uint8_t)a.ssid[i] < 0x20) printable = false;
+  if (!printable) return;
   a.tplLen = (uint16_t)(bodyLen > 384 ? 384 : bodyLen);
   memcpy(a.tpl, f, a.tplLen);
   apCount++;
@@ -2331,12 +2337,11 @@ static void drawHome() {
   drawText(16, 62, "NETWORK TOOLKIT", C_DIM);
 
   card(12, 86, 216, 106, 18, C_CARD, 150, RGB565(36, 48, 70));
-  tft.drawCircle(40, 118, 15, C_DANGER);
-  tft.drawLine(31, 127, 49, 109, C_DANGER);
-  drawTextBold(66, 102, "断网攻击", C_TEXT);
-  drawText(66, 126, "断网 · 抓包 · 中间人", C_MUTED);
-  drawText(66, 150, "让附近设备失去连接", C_DIM);
-  drawText(206, 130, ">", C_ACCENT);
+  tft.drawCircle(40, 128, 15, C_DANGER);
+  tft.drawLine(31, 137, 49, 119, C_DANGER);
+  drawTextBold(66, 112, "断网攻击", C_TEXT);
+  drawText(66, 138, "断网 · 抓包 · 中间人", C_MUTED);
+  drawText(206, 134, ">", C_ACCENT);
 
   card(12, 202, 104, 62, 14, C_CARD, 150, RGB565(32, 42, 62));
   drawText(26, 214, "扫描", C_TEXT);
@@ -2369,7 +2374,7 @@ static void drawAttack() {
   tft.drawCircle(33, 94, 9, C_DANGER);
   tft.drawLine(28, 99, 38, 89, C_DANGER);
   drawTextBold(52, 74, "免密码踢线", C_TEXT);
-  drawText(52, 96, "广播 deauth · 瞬间掉线", C_MUTED);
+  drawText(52, 96, "广播帧 · 瞬间断网", C_MUTED);
   drawText(206, 88, ">", C_ACCENT);
 
   // 2) ARP poison, needs password
@@ -2378,7 +2383,7 @@ static void drawAttack() {
   tft.drawLine(28, 161, 38, 151, C_ACC2);
   tft.drawLine(33, 156, 41, 156, C_ACC2);
   drawTextBold(52, 136, "网关毒化", C_TEXT);
-  drawText(52, 158, "需密码 · 4G/5G/有线全断", C_MUTED);
+  drawText(52, 158, "需密码 · 全网断网", C_MUTED);
   drawText(206, 150, ">", C_ACCENT);
 
   // 3) capture
@@ -2700,7 +2705,7 @@ static void drawSites() {
   snprintf(b, sizeof(b), "%d 个预设", siteCount);
   drawText(52, 54, b, C_DIM);
   if (!siteCount) {
-    drawText(20, 300, "无 cyd/sites.jsonl，可只记录", C_DIM);
+    drawText(20, 300, "未找到 cyd/sites.jsonl", C_DIM);
   }
   int y = 74;
   for (int i = 0; i < 4; i++) {
@@ -2714,7 +2719,7 @@ static void drawSites() {
     y += 46;
   }
   card(12, 272, 216, 30, 15, C_ACCENT, 175, 0);
-  const char* go = "下一步：选网络";
+  const char* go = "下一步";
   drawText((W - textWidthOf(go)) / 2, 279, go, C_WHITE);
 }
 
